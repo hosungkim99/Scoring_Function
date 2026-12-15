@@ -31,6 +31,16 @@ done
 [ "$made" -eq 0 ] && echo "  이미 다 있습니다."
 
 echo
+# shared/full/ 은 파이프라인이 만드는 3.9 GB 중간 산출물 자리입니다. 깃에서 빠지므로
+# (.gitignore 의 full/) 받은 직후에는 없습니다. 빈 폴더라도 미리 만들어 둡니다 --
+# Linear_based/full 심링크가 여기를 가리키고 있어서, 없으면 끊어진 링크로 보입니다.
+if [ ! -d shared/full ]; then
+  mkdir -p shared/full
+  echo "shared/full/ 을 만들었습니다 (비어 있음)."
+  echo "  내용은 shared/pipeline/run_merge.sh 가 채웁니다. 원본 타깃 경로는 paths.env 에."
+fi
+
+echo
 if [ -f paths.env ]; then
   echo "paths.env 가 이미 있습니다. 건드리지 않습니다."
 else
