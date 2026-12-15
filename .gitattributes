@@ -1,0 +1,28 @@
+# 줄끝 규칙
+#
+# 이 저장소의 코드는 리눅스 서버에서 bash 와 python 이 읽습니다.
+# 윈도우에서 편집한 파일이 CRLF(\r\n) 로 들어오면 셸 스크립트가 깨지므로
+# (`#!/bin/bash\r` 를 해석하지 못합니다) 저장소에 담기는 줄끝을 LF 로 못박습니다.
+#
+# text=auto : 텍스트인지 아닌지는 git 이 판단
+# eol=lf    : 텍스트라면 저장소에도, 작업 트리에도 LF 로
+
+* text=auto eol=lf
+
+# 아래는 줄끝이 틀리면 바로 고장나는 것들이라 따로 한 번 더 못박습니다.
+*.sh   text eol=lf
+*.py   text eol=lf
+*.yaml text eol=lf
+*.yml  text eol=lf
+*.md   text eol=lf
+*.csv  text eol=lf
+*.env  text eol=lf
+
+# 바이너리 — git 이 줄끝을 건드리면 안 됩니다.
+*.png  binary
+*.jpg  binary
+*.pdf  binary
+*.gz   binary
+*.npz  binary
+*.pt   binary
+*.pkl  binary

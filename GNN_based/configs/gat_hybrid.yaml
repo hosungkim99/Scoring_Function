@@ -1,0 +1,19 @@
+# 실험 1 — Distance-aware GAT + Consensus/Confidence 융합 (메인 베이스라인)
+#
+# 목적: 3D 거리를 반영한 Graph Attention Network 에 4개 모델의 합의도(Consensus)와
+#       신뢰도(summary.json) 피처를 결합한 표준 하이브리드 모델.
+#
+# 공통 설정(경로·분할·그래프·전처리·학습·손실)은 default_config.yaml 에서 상속합니다.
+# 공정한 비교를 위해 **model 섹션 외에는 덮어쓰지 않습니다.**
+extends: default_config.yaml
+
+exp_name: gat_hybrid
+
+model:
+  model_type: distance_gat
+  use_global_features: true     # Consensus 피처 + summary.json 신뢰도 피처 결합
+  hidden_dim: 128
+  num_layers: 4
+  num_heads: 4                  # Multi-head Edge-biased Attention
+  dropout: 0.15
+  readout: inter_edge_sum       # 상호작용 엣지 임베딩만 합산 후 Global Feature 와 concat

@@ -1,0 +1,20 @@
+# 실험 4 — gat_hybrid 와 **모델이 완전히 같고 손실만 다른** 실험 (Listwise Softmax)
+#
+# 목적: Top-1 정체의 원인이 손실 설계인지 확인합니다. val 에서 gat_hybrid 는
+#       rho 0.346 으로 모든 기준선보다 높은데 Top-1 은 cons_nn2_total 과
+#       동점(0.00σ)이었습니다. "순서 전체는 잘 맞추면서 맨 위를 못 집는다"는
+#       신호이고, 그건 쌍 손실의 margin 이 |Δrmsd| 에 비례하기 때문입니다 —
+#       1등을 가르는 쌍에 가장 약한 힘이 걸립니다.
+#
+# 바뀐 것: `loss.listwise_weight` 하나뿐입니다. **gat_hybrid.yaml 을 상속**하므로
+#          모델·그래프·학습 설정은 비교 대상과 한 글자도 다르지 않습니다.
+#          변수 하나만 움직여야 결과를 손실 탓으로 돌릴 수 있습니다.
+extends: gat_hybrid.yaml
+
+exp_name: gat_listwise
+
+loss:
+  # 첫 실행이므로 1.0 에서 시작합니다. 랭킹 항이 약 2.5, listwise 가 약 2.8 로
+  # 크기가 비슷할 것으로 보지만, **로그의 실제 항별 값을 보고 다시 맞추세요.**
+  listwise_weight: 1.0
+  listwise_temperature: 0.5

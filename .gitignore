@@ -1,0 +1,63 @@
+# 산출물과 로그 — 깃에 올리지 않습니다.
+#
+# 두 가지 이유입니다.
+#   1) 용량. out/ 와 logs/ 를 합치면 6 GB 가 넘습니다.
+#   2) 이 폴더들은 **지나간 실행의 사실 기록**이라, 그 실행 당시의 서버 경로를
+#      그대로 담고 있습니다. 기록이므로 고치지 않고, 대신 올리지 않습니다.
+out/
+logs/
+cache/
+tmp/
+
+# 예외 — 그림·표·생성 문서는 올립니다.
+#
+# 위에서 out/ 를 막은 이유는 용량과 '실행 당시의 서버 경로' 두 가지입니다.
+# 아래 것들은 둘 다 해당하지 않습니다 — 합쳐 2 MB 남짓이고, 안에 든 것은
+# 경로가 아니라 숫자와 그림입니다. README 가 이것들을 링크하므로, 올리지
+# 않으면 처음 보는 사람이 누르는 링크가 전부 404 가 됩니다.
+#
+# git 은 제외된 폴더 안으로 들어가지 않으므로, 단계마다 다시 열어 줘야 합니다.
+!analysis/out/
+analysis/out/*
+!analysis/out/figures/
+analysis/out/figures/*
+!analysis/out/figures/*.png
+!analysis/out/figures/tables/
+analysis/out/figures/tables/*
+!analysis/out/figures/tables/*.csv
+!analysis/out/compare/
+analysis/out/compare/*
+!analysis/out/compare/*.csv
+!analysis/out/compare/*.md
+!GNN_based/out/
+GNN_based/out/*
+!GNN_based/out/INDEX.md
+
+# 합쳐 둔 feature 표 (3.9 GB) 와 그 심볼릭 링크
+full/
+
+# 외부 코드 — 비교 대상으로만 두고 재배포하지 않습니다
+envs/
+
+# 파이썬
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# 편집기 · OS
+.vscode/
+.idea/
+.DS_Store
+
+# 지난 검증 기록 — out/ 과 같은 성격입니다.
+# 각 스크립트의 '모듈 상수'를 통째로 담기 때문에 그 안에 그때의 서버 경로가 들어 있고,
+# 8.6 MB 입니다. 판정 자체는 REGRESSION.md 에 글로 남아 있습니다.
+XGBoost_based/pipeline/99_tools/fingerprint/
+
+# 1세대 physics feature 표 (86 MB). 깃으로 올리면 되돌릴 수 없으므로 빼 둡니다.
+# 필요하면 GitHub Release 첨부나 Git LFS 로 올리는 쪽이 맞습니다.
+shared/archive/*.csv.gz
+
+# 외부 입력 경로의 '내 서버 값'. paths.env.example 을 복사해서 만듭니다.
+paths.env

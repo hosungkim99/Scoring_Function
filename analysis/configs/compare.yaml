@@ -1,0 +1,75 @@
+# 무엇을 무엇과 견줄지. 03번 채점기가 낸 표와 과거 실행의 계별 표를 함께 읽는다.
+#
+# 과거 실행의 per_target_all.csv 를 섞어 쓰는 근거: 03번 채점기가 evalA 의 공개
+# 수치를 4,603계 전부에서 부동소수점 오차 수준으로 재현했다(selfcheck.csv). 같은
+# 자를 쓰고 같은 타겟 집합을 보므로 나란히 둘 수 있다.
+
+# 경로가 '어느 계열이 낸 표인지' 를 말하도록, 그 계열 폴더 아래에서 읽는다.
+#   <기반모델>/out/models/<이름>/  ←  <기반모델>/configs/<이름>.yaml 로 돌린 결과
+source_runs:
+  evalA: ../Linear_based/out/models/evalA/per_target_all.csv    # Linear 계열 41개 방법
+  xgb:   ../XGBoost_based/out/models/xgb/per_target_all.csv     # Ridge ↔ XGBoost 대조 45개 방법
+
+metric: success           # 주 지표. regret · near_oracle · spearman 도 같이 낸다
+n_boot: 2000
+seed: 0
+
+# ① 같은 기반 모델끼리 — 설정만 다른 경우
+within_model:
+  Ridge 정칙화 세기:
+    run: evalA
+    methods: ["ridge all (alpha=10)", "ridge all (alpha=100)", "ridge all (alpha=1000)"]
+  Ridge feature 개수:
+    run: evalA
+    methods: ["ridge top-1 (alpha=100)", "ridge top-3 (alpha=100)",
+              "ridge top-10 (alpha=100)", "ridge top-30 (alpha=100)",
+              "ridge all (alpha=100)"]
+  Ridge 상관 제거 후 개수:
+    run: evalA
+    methods: ["ridge decorr top-3 (alpha=100)", "ridge decorr top-5 (alpha=100)",
+              "ridge decorr top-10 (alpha=100)", "ridge decorr top-20 (alpha=100)",
+              "ridge decorr top-40 (alpha=100)"]
+  Ridge feature 묶음:
+    run: evalA
+    methods: ["ridge confidence only (alpha=100)", "ridge structure only (alpha=100)",
+              "ridge consensus only (alpha=100)",
+              "ridge confidence + structure (alpha=100)", "ridge all (alpha=100)"]
+  XGBoost 입력 표현:
+    run: xgb
+    methods: ["xgb all (centred)", "xgb all (pct)"]
+
+# ③ 기반 모델만 다르고 feature set 은 같은 경우
+same_features_diff_model:
+  - run: xgb
+    label: 전체 feature · 중심화 표현
+    a: xgb all (centred)          # XGBoost
+    b: ridge all (alpha=100)      # Linear — run_xgb.sh 주석: 입력이 완전히 같다
+  - run: xgb
+    label: 전체 feature · 백분위 표현
+    a: xgb all (pct)
+    b: ridge all (alpha=100)
+
+# ② 전체 모델끼리 — 한 축에 올릴 수 있는 것만
+across_models:
+  run: xgb
+  top_n: 20
+  baseline: 최대 군집의 중심       # 실무 기본값. 하한을 무작위로 두지 않는다
+
+# ②-고정 test — GNN 까지 한 축에 올린다.
+#
+# 4,603계 판(위)에는 GNN 을 못 올린다. GNN 은 고정 분할의 dev 로 학습했으므로
+# dev 계의 점수는 제 답을 보고 낸 것이다. test 923계만이 모든 계열에게 똑같이
+# 처음 보는 계다. 그래서 축을 test 로 좁히고 거기에 다 올린다.
+#
+# 계열마다 빠진 계가 조금씩 다르다(GNN 은 그래프가 없는 계를 못 센다).
+# 모든 방법이 점수를 낸 계의 교집합만 쓰고, 그 수를 표의 n_common 에 적는다.
+across_models_frozen_test:
+  run: xgb                                        # Linear·XGBoost 쪽 계별 표
+  scored: out/compare/per_system_test.parquet     # 03번이 채점한 것 (GNN 포함)
+  frozen_split: out/frozen_split/frozen_split.parquet
+  eligible_only: true
+  top_n: 15
+  baseline: 최대 군집의 중심
+  must_include:                                   # 20위 밖이어도 반드시 보여준다
+    - gnn_gat_recipe_frozen
+    - gnn_gat_hybrid_frozen

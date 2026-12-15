@@ -1,0 +1,25 @@
+# 순열 중요도. feature 한 묶음을 섞었을 때 성능이 얼마나 떨어지는지 봅니다.
+# analysis/pipeline/run_perm.sh 의 기본 설정입니다.
+#
+# 결과: Linear_based/out/models/perm/
+#
+# 주의 — 지금 out/models/perm/ 과 out/models/perm146/ 은 이 설정이 생기기 전에
+# 돈 것이고, 둘의 feature 묶음이 서로 다릅니다(perm: physics 0 · pocket 0,
+# perm146: physics 73 · pocket 6). 그때 붙인 추가 인자가 기록돼 있지 않아
+# 여기에 재현하지 않았습니다. 각 폴더의 MIGRATION.json 을 보세요.
+
+extends: default.yaml
+name: perm
+
+args:
+  # 순열 중요도를 켭니다. 섞을 모델은 xgb, 묶음마다 3번 반복.
+  perm-importance: true
+  perm-model: xgb
+  perm-repeats: 3
+  # 상위 k 개 feature 만 쓰는 변종. 20개로 고정합니다.
+  topk: 20
+  dtopk: 20
+  # 무작위 기준선은 내지 않습니다(빈 문자열이 '끈다'는 뜻).
+  rand-topk: ""
+  # 성공률은 k=1 만 봅니다.
+  topk-success: 1

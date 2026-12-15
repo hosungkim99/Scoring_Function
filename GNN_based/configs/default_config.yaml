@@ -1,0 +1,265 @@
+# GNN pose selection — 공통 기본 설정 (모든 실험의 바탕)
+#
+# 실험별 파일(gat_hybrid.yaml · gat_pure.yaml · egnn_hybrid.yaml)이 `extends:` 로
+# 이 파일을 상속하고 **model 섹션만** 덮어씁니다. 아래 공통 값은 공정한 성능 비교를 위해
+# 세 실험에 똑같이 적용됩니다 — 실험 파일에서 건드리지 마세요.
+#
+# 우선순위: CLI 인자 > 환경변수(SF_*) > 이 파일 > 스크립트 내장 후보 경로
+#
+# 이 저장소 바깥을 가리키는 값은 ${SF_...} 로 적습니다. 저장소 루트의
+# paths.env 에 실제 값을 두면(paths.env.example 참고) 설정을 읽을 때 채워집니다.
+# ${SF_WORK_DIR} 와 ${SF_PROJECT_ROOT} 는 설정 파일 위치에서 저절로 정해집니다.
+#
+# 파서는 pyyaml 이 있으면 pyyaml 을, 없으면 내장된 작은 파서를 씁니다.
+# 그래서 **중첩 매핑과 스칼라, "- " 목록까지만** 씁니다. 앵커·복합 타입은 쓰지 마세요.
+# 지수 표기는 pyyaml 호환을 위해 반드시 부호를 붙입니다(3.0e-4 O, 3.0e4 X).
+
+paths:
+  # 작업 루트. 쓰기는 전부 이 아래에서만 일어납니다.
+  work_dir: ${SF_WORK_DIR}
+
+  # 원시 데이터 루트 (Read-Only). null 이면 스크립트가 후보를 탐색합니다.
+  # 명세서는 .../distillation/distill_results 였지만 실제로 동작하는 경로는 아래입니다.
+  data_dir: ${SF_SOURCE_ROOT}
+
+  # 포즈 단위 sc_rmsd 라벨 CSV. null 이면 후보 탐색.
+  # 기존 XGBoost_based 계열과 같은 정답지를 써야 수치를 나란히 비교할 수 있어
+  # qs_filtered 판을 명시합니다. 두 판은 포즈 집합·결측 위치가 같고 sc_rmsd 954행만
+  # 다릅니다(대칭 사슬 대응 차이). 어느 쪽이 옳은지는 가릴 근거가 없습니다.
+  label_csv: ${SF_DISTILL_ROOT}/eval_results/results_common4603_v3final_qs_filtered.csv
+
+  # 교차 대조용 두 번째 라벨 CSV(선택). 주면 sc_rmsd 를 대조해 어긋나는 pose 와 시스템을
+  # out/prepare_splits/label_ambiguity.csv 에 남깁니다. Step 4 의 민감도 점검 재료입니다.
+  cross_check_label_csv: ${SF_DISTILL_ROOT}/data/results_common4603_v3_final.csv
+
+  # 시스템 단위 메타데이터 CSV (포켓 클러스터 컬럼 보유). null 이면 후보 탐색.
+  meta_csv: ${SF_DISTILL_ROOT}/data/common_4603_summary.csv
+
+  mmseqs_bin: ${SF_MMSEQS_BIN}
+  python_bin: ${SF_PY_VINA_GPU}
+
+  # 기존 XGBoost_based 계열이 460,300 포즈 전부에 대해 계산해 둔 feature 행렬.
+  # Step 2 가 consensus·confidence 를 **재계산하지 않고** 여기서 가져옵니다.
+  # 같은 정답지·같은 feature 를 써야 기존 XGBoost 결과와 나란히 비교할 수 있습니다.
+  feature_matrix_parquet: ${SF_PROJECT_ROOT}/XGBoost_based/out/feature_matrix_all/44_run_integrate_v2_v3/unified_all.parquet
+
+# ── 실험 이름 ─────────────────────────────────────────────────────────────
+# 실험별 config 가 반드시 덮어씁니다. 이 이름이 산출물·로그 폴더 이름이 됩니다.
+#   out/train_gnn/<exp_name>/best_model.pt · train_log.csv
+#   logs/03_train/<exp_name>.out · .err
+exp_name: null
+
+# ── Step 1: 데이터 점검 및 분할 ────────────────────────────────────────────
+# 분할은 세 실험이 공유합니다. 한 번만 돌립니다.
+split:
+  group_method: auto        # auto | cluster | mmseqs
+  test_frac: 0.10
+  val_frac: 0.10
+  min_seq_id: 0.30          # MMseqs2 로 넘어갔을 때의 서열 동일성 기준
+  coverage: 0.80
+  seed: 20261120            # 바꾸면 분할이 달라집니다. 한 번 정하면 고정하세요.
+  audit_scope: sample       # none | light | sample | full
+  audit_sample: 200
+  audit_workers: 16
+
+# ── 그래프 구성 (세 실험 공통) ─────────────────────────────────────────────
+graph:
+  pocket_cutoff: 6.0        # 리간드 원자 반경 6.0Å 이내 단백질 원자 추출
+  inter_edge_cutoff: 5.0    # 단백질-리간드 상호작용 엣지 연결 기준 거리
+  intra_edge_cutoff: 2.0    # 분자 내 공유결합/근접 엣지 기준 거리
+  num_rbf: 16               # 0.0~6.0Å 구간 Gaussian RBF 개수
+  rbf_min: 0.0
+  rbf_max: 6.0
+
+# ── Step 2: 전처리 ────────────────────────────────────────────────────────
+# 전처리 산출물은 모든 모델이 100% 공유합니다. 한 번만 돌립니다.
+preprocess:
+  num_workers: 32           # 64코어 중 절반
+  consensus_neighbor_cutoff: 2.0   # 클러스터 밀도용 이웃 반경 (Å)
+  cache_format: blobpack   # blobpack(기본, 의존성 없음) | lmdb(python-lmdb 필요) | pt(디버깅용)
+
+  # 라벨이 한 포즈도 없는 시스템은 건너뜁니다(학습·평가 모두 불가).
+  # 목록: out/prepare_splits/unlabeled_systems.txt
+  skip_unlabeled_systems: true
+
+  # 아주 큰 계면에서 메모리가 터지지 않게 포켓 원자 수 상한을 둡니다. null 이면 무제한.
+  max_pocket_atoms: 600
+
+  # 포즈 한 개의 시간 상한(초). 넘기면 그 포즈만 버리고 계속합니다. 0 이면 끔.
+  # 대칭이 심한 리간드에서 부분구조 매칭이 조합 폭발을 일으켜 작업 전체가 멈춘 적이
+  # 있습니다(4,045개 중 한 시스템에서 30분 이상). 상한이 없으면 또 멈춥니다.
+  pose_timeout_seconds: 30
+
+  # ── global feature (MLP 가지 입력) ────────────────────────────────────────
+  # paths.feature_matrix_parquet 에서 **이름을 적은 열만** 가져옵니다.
+  # [GT 금지 규칙] 그 parquet 에는 sc_rmsd 같은 GT 유래 열도 함께 있습니다. 통째로
+  # 읽으면 정답이 입력으로 샙니다. 새 열을 넣기 전에 "블라인드 타겟에서 이 값을 구할
+  # 수 있나"를 먼저 확인하세요. 특히 qs_best·qs_global·ligand_rmsd 는 금지입니다.
+  #
+  # cons_* — 41번 consensus. 포즈끼리만 비교해서 나온 값이라 GT 가 필요 없습니다.
+  # conf_* — 08번 learned. 생성 모델이 summary.json 에 스스로 쓴 신뢰도입니다.
+  global_feature_columns:
+    - cons_nn2_total
+    - cons_nn2_other_gen
+    - cons_gen_agree_2A
+    - cons_nn1_total
+    - cons_nearest_dist
+    - cons_medoid_dist
+    - cons_mean_dist
+    - cons_cluster_rank_2A
+    - cons_ca_rmsd_mean
+    - cons_n_atoms
+    - conf_iptm
+    - conf_ptm
+    - conf_rank
+    - conf_plddt
+    - conf_gpde
+    - conf_lig_iptm
+    - conf_lig_ptm
+    - conf_lig_pair_iptm
+
+# ── 라벨 ──────────────────────────────────────────────────────────────────
+label:
+  column: sc_rmsd
+  near_native_threshold: 2.0      # near_native = sc_rmsd < 2.0
+
+# ── Step 3: 학습 (세 실험 공통) ────────────────────────────────────────────
+train:
+  # 배치 및 샘플링 (Target-grouped Batching)
+  poses_per_target: 16      # 학습 시 타겟당 100 포즈 중 16개 샘플링
+  targets_per_batch: 4      # 1 step = 4 타겟 x 16 포즈 = 64 그래프 (4090 24GB 기준)
+  grad_accum_steps: 2       # 실효 배치 = 8 타겟 / 128 포즈
+  eval_poses_per_target: 100   # 검증·테스트는 100 포즈 전체를 평가
+
+  # 최적화 및 스케줄러
+  optimizer: AdamW
+  learning_rate: 3.0e-4
+  weight_decay: 1.0e-4
+  scheduler: CosineAnnealingLR
+  min_lr: 1.0e-6
+  epochs: 40
+  early_stop_patience: 8
+  monitor: val_top1_success       # Early Stopping 기준 지표
+
+  # ── 어려운 타겟을 더 자주 보여주기 (0 = 끔, 지금까지의 동작) ──────────────
+  # 왜: 실패 분석에서 학습이 쉬운 타겟에 지배당하고 있었습니다.
+  #   좋은 포즈가 과반인 타겟  286개 중 279 적중  97.5%  <- 합의도만 따라가도 맞음
+  #   좋은 포즈가 소수인 타겟   84개 중  32 적중  38.1%  <- 상한까지의 거리가 여기 있음
+  # 과반 타겟이 학습의 약 67% 라서 모델이 3D 그래프를 볼 이유가 없었습니다.
+  #
+  # `0 < 좋은 포즈 비율 <= hard_target_max_good` 인 타겟의 뽑힐 확률을
+  # (1 + boost) 배로 올립니다. 비율이 0 인 타겟(무엇을 골라도 틀림)은 가르칠 것이
+  # 없으므로 올리지 않습니다. epoch 당 step 수는 그대로입니다.
+  hard_target_boost: 0.0
+  hard_target_max_good: 0.5
+  use_amp: true                   # torch.amp fp16/bf16
+
+# ── 손실 함수 (Hybrid Loss, 세 실험 공통) ──────────────────────────────────
+loss:
+  # Dynamic Margin Ranking: m_ij = margin_scale * |sc_rmsd_j - sc_rmsd_i|
+  margin_scale: 0.5
+  # Gaussian Decay Regression: y = exp(-sc_rmsd^2 / (2 * gaussian_sigma^2)) = exp(-r^2 / 8.0)
+  gaussian_sigma: 2.0
+  reg_loss_weight: 1.0
+  # margin 계산 전에 sc_rmsd 를 이 값에서 자릅니다. null 이면 자르지 않습니다.
+  # 이 데이터의 sc_rmsd 최댓값은 112Å 라, 상한이 없으면 margin 이 50 까지 올라가
+  # 달성 불가능한 쌍이 손실을 지배합니다. 8Å 넘는 포즈끼리는 "얼마나 더 틀렸는지"가
+  # 의미 없고, 회귀 항도 거기서 이미 포화됩니다.
+  rmsd_cap: 8.0
+
+  # ── 맨 위를 직접 겨냥하는 항 (기본 0 = 꺼짐) ───────────────────────────
+  # 왜 필요한가: 위의 쌍(pairwise) 손실은 margin 이 |Δrmsd| 에 비례해서,
+  # 1등을 가르는 쌍(0.8Å 대 1.2Å → margin 0.2)에 가장 약한 힘이 걸립니다.
+  # val 결과가 그 증상 그대로였습니다 — rho 0.346 으로 모든 기준선보다 높은데
+  # Top-1 은 cons_nn2_total 과 동점(0.00σ)이었습니다.
+  #
+  # 기본값 0 인 이유: 기존 세 실험(gat_hybrid/gat_pure/egnn_hybrid)의 손실을
+  # 그대로 두어야 새 항의 효과만 떼어 읽을 수 있습니다. 켜는 것은 실험 config 에서.
+
+  # Listwise Softmax: 목표 p = softmax(-rmsd / T), 예측 q = softmax(score),
+  # 둘의 교차 엔트로피. T 가 작을수록 1등 하나에 확률이 몰립니다.
+  listwise_weight: 0.0
+  listwise_temperature: 0.5
+
+  # Top-1 Success 대리손실: -log( sum_{rmsd_i < threshold} softmax(score)_i ).
+  # 지표(2Å 안을 1등으로 뽑았나) 자체를 미분 가능하게 쓴 것입니다.
+  # threshold 는 평가 기준과 같은 2.0 을 씁니다.
+  success_weight: 0.0
+  success_threshold: 2.0
+
+# ── 모델 (실험별 config 가 덮어씁니다) ─────────────────────────────────────
+model:
+  model_type: distance_gat        # distance_gat | egnn
+  use_global_features: true       # Consensus + summary.json 신뢰도 피처 결합
+  hidden_dim: 128
+  num_layers: 4
+  dropout: 0.15
+  readout: inter_edge_sum         # 단백질-리간드 상호작용 엣지 임베딩만 합산
+
+# ── Step 4: 평가 ──────────────────────────────────────────────────────────
+eval:
+  success_thresholds:
+    - 2.0
+    - 1.0
+  topk:
+    - 1
+    - 3
+    - 5
+  baselines:
+    - random
+    - ranking_score
+    - iptm
+    - consensus_density
+  # 04_eval 이 한 표로 취합할 실험들. out/train_gnn/<이름>/ 을 읽습니다.
+  experiments:
+    - gat_hybrid
+    - gat_pure
+    - egnn_hybrid
+    # 손실만 바꾼 실험. 아직 학습 전이면 04_eval 이 "건너뜀" 으로 지나갑니다.
+    - gat_listwise
+    - gat_success
+    - gat_poses48
+    - gat_intra5
+    - gat_recipe
+    - gat_hard
+
+  # ── 앙상블: 학습 없이 기존 채점자를 타겟 안 순위로 평균합니다 ────────────
+  # 왜: val 에서 gat_hybrid 와 cons_nn2_total 은 Top-1 동점이었지만 내부는
+  #     승 19 패 19 무 389 — **서로 다른 38개 타겟에서 엇갈립니다.** 성적이 같다는
+  #     것과 보는 것이 같다는 것은 다릅니다. 오차가 어긋나 있으면 섞어서 둘보다
+  #     나아질 수 있고, 이건 GPU 없이 확인됩니다.
+  # ens_cons_conf 는 **대조군**입니다. 모델 없이 기준선만 섞어도 같은 수치가 나오면
+  # 이득은 "섞기" 때문이고 모델이 보탠 것은 없다는 뜻입니다. 이 줄이 없으면
+  # 앙상블이 올라갔을 때 공을 모델에 잘못 돌리게 됩니다.
+  # weights 를 주면 몫이 달라집니다. [0.9, 0.1] 은 "앞이 사실상 결정하고 뒤는
+  # **동점만 깬다**" 가 됩니다. cons_nn2_total 은 정수 카운트라 맨 위에 동점이
+  # 수없이 깔리므로, 합의도로 후보를 좁히고 모델이 그 안에서 고르는 모양입니다.
+  ensembles:
+    - name: ens_cons_tiebreak       # 합의도가 좁히고 모델이 고름
+      members: [cons_nn2_total, gat_hybrid]
+      weights: [0.9, 0.1]
+    - name: ens_cons_tiebreak_rand  # **대조군** — 같은 자리에 무작위를 넣습니다
+      members: [cons_nn2_total, random]
+      weights: [0.9, 0.1]
+    # ── 생산기 품질을 깔고 시작하는 기준선 ─────────────────────────────────
+    # val 에서 생산기마다 기대 Top-1 이 크게 다릅니다:
+    #   pt2 0.700 · af3 0.674 · bt2 0.673 · of3 0.631   (무작위 0.670)
+    # **"항상 pt2 를 믿는다"만으로 0.700 입니다.** 그러면 우리 모델의 0.726 은
+    # 그 위에 0.026 을 보탠 것이고, 진짜 경쟁 상대는 무작위가 아니라 아래 두 줄입니다.
+    - name: ens_pt2_cons            # 학습 없이 만들 수 있는 가장 강한 기준선
+      members: [gen_pt2, cons_nn2_total]
+      weights: [0.7, 0.3]
+    - name: ens_pt2_model           # 모델이 생산기 위에 보태는 몫
+      members: [gen_pt2, gat_hybrid]
+      weights: [0.7, 0.3]
+    - name: ens_pt2_cons_model      # 셋을 다 쓰면
+      members: [gen_pt2, cons_nn2_total, gat_hybrid]
+      weights: [0.5, 0.25, 0.25]
+    - name: ens_gat_cons
+      members: [gat_hybrid, cons_nn2_total]
+    - name: ens_gat_cons_conf
+      members: [gat_hybrid, cons_nn2_total, conf_lig_iptm]
+    - name: ens_cons_conf           # 대조군 — 모델이 들어가지 않습니다
+      members: [cons_nn2_total, conf_lig_iptm]
+    - name: ens_three_models        # 손실만 다른 모델 3개. 서로 어긋나 있는지
+      members: [gat_hybrid, gat_listwise, gat_success]

@@ -1,0 +1,25 @@
+# Ridge ↔ XGBoost 대조. analysis/pipeline/run_xgb.sh 의 기본 설정입니다.
+#
+# 결과: XGBoost_based/out/models/xgb1/
+#
+# 한 표 안에 기준선·ridge 변종·xgb 변종이 같이 들어갑니다. 같은 fold, 같은 자로
+# 재야 "어느 쪽이 나은가" 를 말할 수 있어서입니다. 그래서 이 설정은 'xgb 모델 하나'
+# 가 아니라 **xgb 를 끼워 넣은 비교 한 판** 입니다.
+#
+# 여기 적힌 값은 2026-12 시점 run_xgb.sh 가 넘기던 옵션을 그대로 옮긴 것입니다.
+# out/models/xgb/ 와 out/models/xgb1/ 은 이 규약 이전에 돈 것이라 추가 인자가
+# 붙었을 수 있습니다 — 그 폴더의 MIGRATION.json 을 보세요.
+
+name: xgb1
+
+args:
+  track: ligand
+  missing: ligand_rmsd
+  model-indicators: none
+  consensus: ${SF_PROJECT_ROOT}/shared/full/consensus_full.csv
+  physics: /dev/null
+  pocket: /dev/null
+  # xgboost 변종을 비교표에 추가합니다. 평가 틀은 그대로입니다.
+  with-xgb: true
+  # feature 표현 두 가지를 같이 냅니다 — 시스템 안에서 중심화한 것과 백분위.
+  xgb-rep: centred,pct

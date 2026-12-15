@@ -1,0 +1,13 @@
+# 실험 2 — Distance-aware GAT, 전역 피처 완전 배제 (Pure Structure Ablation)
+#
+# 목적: 외부 신뢰도(summary.json)나 타 모델 합의도(Consensus) 없이, **오직 단일 포즈의
+#       3D 원자 그래프만 보고** 결합 타당성과 포즈 정확도를 판별할 수 있는지 검증.
+#       단일 포즈 평가용 범용 스코어링 함수로서의 성능 측정이기도 합니다.
+#
+# 실험 1과 **use_global_features 하나만** 다릅니다. 그 차이가 곧 전역 피처의 기여분입니다.
+extends: gat_hybrid.yaml
+
+exp_name: gat_pure
+
+model:
+  use_global_features: false    # Consensus 및 summary.json 피처 완전 배제

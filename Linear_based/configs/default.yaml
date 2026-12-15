@@ -1,0 +1,22 @@
+# 선형 계열 공통 바탕. 변종 설정이 `extends: default.yaml` 로 상속합니다.
+#
+# 규약
+#   Linear_based/configs/<이름>.yaml   →   Linear_based/out/models/<이름>/
+#   `name:` 이 곧 출력 폴더 이름입니다. 파일 이름과 같게 둡니다.
+#
+# `args:` 는 shared/pipeline/4_train_full.py 가 받는 명령줄 옵션입니다.
+#   키: 값    ->  --키 값
+#   키: true  ->  --키        (값 없는 flag)
+#   키: null  ->  넣지 않음   (그러면 스크립트 기본값이 쓰입니다)
+#
+# 이 파일에 적지 않은 옵션은 4_train_full.py 의 기본값으로 갑니다. 무엇이
+# 기본값인지는 `--help` 로 확인하세요 — 기본값까지 여기 베껴 적으면 스크립트가
+# 바뀔 때 두 곳이 어긋납니다.
+
+args:
+  # 어느 RMSD 를 볼 것인가. ligand = 리간드 기준.
+  track: ligand
+  # sc_rmsd 가 없는 포즈를 어떻게 다룰 것인가.
+  missing: ligand_rmsd
+  # co-folding 모델 종류(af3/bt2/of3/pt2)를 feature 로 넣을 것인가. none = 넣지 않음.
+  model-indicators: none
